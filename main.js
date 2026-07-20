@@ -1,22 +1,48 @@
 // js to do list app mini
 
 const form = document.querySelector("#form");
-form.onsubmit = function (e) {
-  e.preventDefault();
-};
 const input = document.querySelector("#todo-input");
-const add = document.querySelector("#submit");
+const add = document.querySelector("#submit-form");
 const taskList = document.querySelector("#task-list");
+const API_URL = "http://localhost:3000/tasks";
+let tasks = [];
 
-const tasks = JSON.parse(localStorage.getItem("tasks")) ?? [];
+async function fetchTasks() {
+  const response = await fetch(API_URL);
+  tasks = await response.json();
+  render();
+}
+
+async function postTask(task) {
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(task),
+  });
+  const data = await response.json();
+  tasks.push(data);
+  render();
+}
+
+async function patchTask(url, dataObj) {
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dataObj),
+  });
+}
+
+async function deleteTask(url) {
+  const response = await fetch(url, {
+    method: "DELETE",
+  });
+}
 
 function escapeHTML(html) {
   const div = document.createElement("div");
   div.innerText = html;
   return div.innerHTML;
 }
-
-console.log(escapeHTML("<h1>hi</h1>"));
 
 function render() {
   if (tasks.length === 0) {
@@ -44,10 +70,6 @@ function render() {
   }
 }
 
-function saveLocalStorages() {
-  localStorage.setItem("tasks", JSON.stringify(tasks));
-}
-
 function isDuplicates(title, excludedIndex = -1) {
   const check = tasks.some(
     (task, index) => task.title === title && excludedIndex !== index
@@ -55,11 +77,11 @@ function isDuplicates(title, excludedIndex = -1) {
   return check;
 }
 
-render();
+form.onsubmit = async function (e) {
+  e.preventDefault();
 
-add.onclick = function () {
-  // check duplicates
   const checkDuplicates = isDuplicates(input.value.trim());
+
   if (checkDuplicates) {
     return alert("List already exists");
   }
@@ -68,18 +90,14 @@ add.onclick = function () {
     const result = {};
     result.title = input.value.trim();
     result.completed = false;
-    tasks.push(result);
+    await postTask(result);
   }
-
-  render();
 
   // clear input
   input.value = "";
-
-  saveLocalStorages();
 };
 
-taskList.onclick = function (e) {
+taskList.onclick = async function (e) {
   const item = e.target.closest(".task-item");
   if (!item) return;
   const index = +item.dataset.index;
@@ -95,23 +113,30 @@ taskList.onclick = function (e) {
         return alert("List already exists");
       }
 
-      tasks[index].title = edit;
+      tasks[index].title = edit.trim();
       render();
-      saveLocalStorages();
+      await patchTask(`${API_URL}/${tasks[index].id}`, {
+        title: `${edit.trim()}`,
+      });
     } else {
       alert("Please write something!");
     }
   } else if (e.target.closest(".done")) {
-    tasks[index].completed = !tasks[index].completed;
+    const result = !tasks[index].completed;
+    tasks[index].completed = result;
+    await patchTask(`${API_URL}/${tasks[index].id}`, {
+      completed: result,
+    });
     render();
-    saveLocalStorages();
   } else if (e.target.closest(".delete")) {
     const del = confirm(`Delete "${tasks[index].title}"?`);
 
     if (del) {
+      await deleteTask(`${API_URL}/${tasks[index].id}`);
       tasks.splice(index, 1);
       render();
-      saveLocalStorages();
     }
   }
 };
+
+fetchTasks();
